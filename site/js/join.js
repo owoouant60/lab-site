@@ -1,4 +1,4 @@
-/* 가입·신입 안내: 연구실 소개, 진행 중인 프로젝트, 길드장 문의처 (가입 방법·처음 할 일은 join.html에 적힌 문구) */
+/* 가입·신입 안내: 연구실 소개, 진행 중인 프로젝트, 길드장 문의 (가입·연결 요청) (가입 방법·처음 할 일은 join.html에 적힌 문구) */
 Lab.start(({ lab, projects, info }) => {
   const { h } = Lab;
 
@@ -21,7 +21,7 @@ Lab.start(({ lab, projects, info }) => {
     }
   }
 
-  // 가입 문의: 길드장 이름과 문의 방법 (메일 주소·인터넷 주소는 누를 수 있게)
+  // 길드장 문의: 길드장 이름과 문의 방법 (메일 주소·인터넷 주소는 누를 수 있게)
   const leader = document.getElementById('leader-name');
   const way = document.getElementById('contact-way');
   // 파일을 못 열었거나 줄을 못 읽은 것('불러오지 못함')과, 아직 적지 않은 것('아직 없음')을 구분한다
