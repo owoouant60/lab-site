@@ -93,6 +93,17 @@
     return out;
   }
 
+  // 안내 문구에 되풀이해 보여 줄 값. '관리자 확인' 상자는 누구나 볼 수 있으므로
+  // 전화번호·학번·메일 주소처럼 보이는 값은 가리고, 긴 값은 앞부분만 보인다
+  function shown(value) {
+    const v = clean(value);
+    if (!v) return '빈칸';
+    const digits = (v.match(/\d/g) || []).length;
+    if (v.includes('@') || digits >= 9 || /01[016789][-. ]?\d{3,4}[-. ]?\d{4}/.test(v)) return '개인 정보일 수 있어 가림';
+    const chars = Array.from(v);
+    return chars.length > 20 ? `${chars.slice(0, 20).join('')}…` : v;
+  }
+
   // 정해진 값 중 하나로 맞춘다. options = { 표준값: [다른 표기들] }
   function pick(value, options) {
     const k = squash(value);
@@ -222,7 +233,7 @@
     if (!value) return '';
     const iso = parseDate(value);
     if (!iso) {
-      notes.push(`${title}은 2026-12-20처럼 적어 주세요(지금: '${value}'). ${fallbackText || '날짜를 표시하지 않았습니다.'}`);
+      notes.push(`${title}은 2026-12-20처럼 적어 주세요(지금: '${shown(value)}'). ${fallbackText || '날짜를 표시하지 않았습니다.'}`);
     }
     return iso || '';
   }
@@ -235,21 +246,21 @@
   function memberRow(raw, notes) {
     if (!raw.name) return { skip: '이름이 비어 있습니다.' };
     const status = pick(raw.status, { 활동: ['활동중'], 졸업: ['졸업생'] });
-    if (!status) return { skip: `상태는 '활동' 또는 '졸업'이어야 합니다(지금: '${raw.status || '빈칸'}').` };
+    if (!status) return { skip: `상태는 '활동' 또는 '졸업'이어야 합니다(지금: '${shown(raw.status)}').` };
     if (status === '졸업') return { name: clean(raw.name), status };
 
     let grade = '';
     if (raw.grade) {
       const m = /^([1-9])\s*(학년)?$/.exec(raw.grade);
       if (m) grade = m[1];
-      else notes.push(`학년은 1~4 같은 숫자로 적어 주세요(지금: '${raw.grade}'). 학년을 표시하지 않았습니다.`);
+      else notes.push(`학년은 1~4 같은 숫자로 적어 주세요(지금: '${shown(raw.grade)}'). 학년을 표시하지 않았습니다.`);
     }
 
     let availability = '';
     if (raw.availability) {
       availability = pick(raw.availability, { 가능: ['참여가능', 'o'], 어려움: ['참여어려움', '불가능', 'x'] }) || '';
       if (!availability) {
-        notes.push(`참여 의사는 '가능' 또는 '어려움'으로 적어 주세요(지금: '${raw.availability}'). 참여 의사를 표시하지 않았습니다.`);
+        notes.push(`참여 의사는 '가능' 또는 '어려움'으로 적어 주세요(지금: '${shown(raw.availability)}'). 참여 의사를 표시하지 않았습니다.`);
       }
     }
 
@@ -268,7 +279,7 @@
   function projectRow(raw, notes) {
     if (!raw.name) return { skip: '프로젝트명이 비어 있습니다.' };
     const state = pick(raw.state, { 진행: ['진행중'], 완료: ['종료'] });
-    if (!state) return { skip: `상태는 '진행' 또는 '완료'여야 합니다(지금: '${raw.state || '빈칸'}').` };
+    if (!state) return { skip: `상태는 '진행' 또는 '완료'여야 합니다(지금: '${shown(raw.state)}').` };
 
     let recruit = false;
     if (raw.recruit) {
@@ -276,7 +287,7 @@
         예: ['네', 'o', 'y', 'yes', '모집', '모집중'],
         아니오: ['아니요', 'x', 'n', 'no', '없음', '모집안함', '-'],
       });
-      if (!r) notes.push(`모집 여부는 '예' 또는 '아니오'로 적어 주세요(지금: '${raw.recruit}'). 모집하지 않는 것으로 표시했습니다.`);
+      if (!r) notes.push(`모집 여부는 '예' 또는 '아니오'로 적어 주세요(지금: '${shown(raw.recruit)}'). 모집하지 않는 것으로 표시했습니다.`);
       recruit = r === '예';
     }
 
@@ -332,7 +343,7 @@
       if (title.trim()) {
         issues.push({
           no: headerRec.no,
-          message: `'${clean(title)}' 칸은 사이트가 쓰지 않는 칸입니다. 화면에는 안 나오지만 CSV 파일은 누구나 내려받을 수 있으니 이 칸을 지워 주세요. (연락처·학번 같은 개인 정보는 특히)`,
+          message: `'${shown(title)}' 칸은 사이트가 쓰지 않는 칸입니다. 화면에는 안 나오지만 CSV 파일은 누구나 내려받을 수 있으니 이 칸을 지워 주세요. (연락처·학번 같은 개인 정보는 특히)`,
           skipped: false,
         });
       } else {
@@ -394,6 +405,7 @@
       const res = await fetch(spec.file, { cache: 'no-cache' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const { text, encoding } = decode(await res.arrayBuffer());
+      if (/^\s*<(!doctype|html)/i.test(text)) throw new Error('CSV 대신 웹 페이지가 왔습니다');
       if (encoding !== 'UTF-8') {
         console.warn(`[데이터] ${spec.file}: ${encoding} 형식으로 읽었습니다. 엑셀에서 "CSV UTF-8(쉼표로 분리)"로 저장하면 더 안전합니다.`);
       }
@@ -424,9 +436,12 @@
     members.items.forEach((m) => [...m.interests, ...m.skills].forEach((f) => fieldKeys.add(squash(f))));
 
     const byName = new Map();
-    projects.items.forEach((p, i) => {
-      p.id = `project-${i + 1}`;
+    const projectIds = new Set();
+    projects.items.forEach((p) => {
+      p.id = makeId('project', p.name, projectIds);
+      p.href = `projects.html#${encodeURIComponent(p.id)}`;
       p.members = [];
+      p.membersUnknown = Boolean(members.error); // 구성원 파일을 못 읽음: 참여자 '없음'이 아니라 '알 수 없음'
       if (!byName.has(squash(p.name))) byName.set(squash(p.name), p);
     });
     for (const m of members.items) {
@@ -437,11 +452,11 @@
         } else if (!projects.error) {
           members.issues.push({
             no: m.row,
-            message: `참여 프로젝트 '${name}'이(가) projects.csv에 없습니다. 프로젝트명과 똑같이 적었는지 확인해 주세요. (링크 없이 표시했습니다)`,
+            message: `참여 프로젝트 '${shown(name)}'이(가) projects.csv에 없습니다. 프로젝트명과 똑같이 적었는지 확인해 주세요. (링크 없이 표시했습니다)`,
             skipped: false,
           });
         }
-        return { text: name, href: p ? `projects.html#${p.id}` : null };
+        return { text: name, href: p ? p.href : null };
       });
     }
     for (const p of projects.items) {
@@ -549,23 +564,23 @@
     return h('div', { class: 'dday' }, left === 0 ? '오늘' : `D-${left}`, h('small', null, shortDate(p.deadline)));
   }
 
-  // 프로젝트 타일 (프로젝트 페이지)
-  function projectCard(p) {
+  // 프로젝트 타일 (프로젝트 페이지). level: 제목 단계 (완료 목록 안에서는 h3)
+  function projectCard(p, level = 'h2') {
     const state = recruitState(p);
     return h('article', { class: 'tile card', id: p.id },
       h('div', { class: 'card-head' },
         ddayBox(p),
         h('div', null,
-          h('h2', { class: 'card-title' }, p.name),
+          h(level, { class: 'card-title' }, p.name),
           h('div', { class: 'badges' },
             state === 'open' ? badge('모집 중', 'open') : null,
-            state === 'closed' ? badge('마감', 'closed') : null,
+            state === 'closed' ? badge('모집 마감', 'closed') : null,
             badge(p.state === '진행' ? '진행 중' : '완료', 'state')))),
       state !== 'none' ? h('p', { class: 'card-sub' }, deadlineText(p, state)) : null,
       p.description ? h('p', { class: 'card-text' }, p.description) : null,
       h('dl', { class: 'fields' },
         field('필요한 역량', tagList(p.skillLinks || p.skills, '적혀 있지 않음')),
-        field('참여자', tagList(p.memberLinks || p.members, '아직 없음'))),
+        field('참여자', tagList(p.memberLinks || p.members, p.membersUnknown ? '구성원 정보를 불러오지 못함' : '아직 없음'))),
       // 모집 중이면 참여 방법: 개인 연락처 대신 길드장을 거친다
       state === 'open'
         ? h('p', { class: 'card-cta' }, h('a', { href: 'join.html#contact' }, '참여하고 싶다면 길드장에게 연결 부탁하기 →'))
@@ -576,7 +591,7 @@
   // 프로젝트 한 줄 (홈의 '함께할 사람을 찾아요' 타일)
   function projectLine(p) {
     return h('li', null,
-      h('a', { class: 'row', href: `projects.html#${p.id}` },
+      h('a', { class: 'row', href: p.href },
         ddayBox(p),
         h('span', null,
           h('span', { class: 'row-title' }, p.name),
@@ -621,14 +636,15 @@
   // 글 속의 메일 주소·인터넷 주소를 누를 수 있는 링크로 바꾼다
   function linkify(text) {
     const out = [];
-    const re = /(https?:\/\/[^\s<>"']+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
+    const re = /((?:https?:\/\/|www\.)[^\s<>"'\u3131-\u318E\uAC00-\uD7A3]+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
     let last = 0;
     let m;
     while ((m = re.exec(text))) {
       if (m.index > last) out.push(text.slice(last, m.index));
       if (m[1]) {
         const url = m[1].replace(/[.,)\]]+$/, '');
-        out.push(h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, url));
+        const href = /^www\./i.test(url) ? `https://${url}` : url;
+        out.push(h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, url));
         last = m.index + url.length;
         re.lastIndex = last;
       } else {

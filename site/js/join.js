@@ -16,7 +16,7 @@ Lab.start(({ lab, projects, info }) => {
       running.append(
         h('p', { class: 'tile-text' }, '지금 진행 중인 프로젝트:'),
         h('ul', { class: 'link-list' }, items.map((p) => h('li', null,
-          h('a', { href: `projects.html#${p.id}` }, p.name),
+          h('a', { href: p.href }, p.name),
           Lab.recruitState(p) === 'open' ? ' (모집 중)' : null))));
     }
   }
@@ -24,11 +24,16 @@ Lab.start(({ lab, projects, info }) => {
   // 가입 문의: 길드장 이름과 문의 방법 (메일 주소·인터넷 주소는 누를 수 있게)
   const leader = document.getElementById('leader-name');
   const way = document.getElementById('contact-way');
+  // 파일을 못 열었거나 줄을 못 읽은 것('불러오지 못함')과, 아직 적지 않은 것('아직 없음')을 구분한다
+  const unreadable = lab.error || (!info && lab.issues.some((i) => i.skipped));
   if (info && info.leader) {
     leader.textContent = `길드장 ${info.leader}`;
+  } else if (unreadable) {
+    leader.textContent = '문의처를 불러오지 못했습니다.';
   } else {
-    leader.textContent = lab.error ? '문의처를 불러오지 못했습니다.' : '길드장 정보가 아직 없습니다.';
+    leader.textContent = '길드장 정보가 아직 없습니다.';
   }
   if (info && info.contact) way.replaceChildren(...Lab.linkify(info.contact));
-  else if (info) way.textContent = '문의 방법이 아직 적혀 있지 않습니다.';
+  else if (unreadable) way.textContent = '연구실 정보 파일을 읽지 못했습니다. 잠시 뒤 다시 열어 주세요.';
+  else way.textContent = '문의 방법이 아직 적혀 있지 않습니다.';
 });
