@@ -1,6 +1,6 @@
 /* 구성원: 활동 중인 구성원 타일, 분야·참여 의사로 걸러 보기
    주소에 ?field=로봇&avail=1 을 붙이면 그 조건으로 열린다 (홈의 막대·숫자 타일에서 씀) */
-Lab.start(({ members }) => {
+Lab.start(({ members, info }) => {
   const { h } = Lab;
   const list = document.getElementById('member-list');
   const select = document.getElementById('field-select');
@@ -25,12 +25,16 @@ Lab.start(({ members }) => {
   if (wanted && stats.some((f) => f.key === Lab.squash(wanted))) select.value = Lab.squash(wanted);
   availOnly.checked = params.get('avail') === '1';
 
+  const leaderKey = info && info.leader ? Lab.squash(info.leader) : null;
+
   function memberCard(m, key) {
     return h('article', { class: 'tile card' },
       h('div', { class: 'card-head' },
         h('div', { class: 'avatar', 'aria-hidden': 'true' }, Lab.initials(m.name)),
         h('div', null,
-          h('h2', { class: 'card-title' }, m.name),
+          h('div', { class: 'card-name' },
+            h('h2', { class: 'card-title' }, m.name),
+            Lab.squash(m.name) === leaderKey ? Lab.badge('길드장', 'leader') : null),
           m.grade ? h('p', { class: 'card-sub' }, `${m.grade}학년`) : null),
         m.availability === '가능' ? Lab.badge('참여 가능', 'available') : null,
         m.availability === '어려움' ? Lab.badge('참여 어려움', 'busy') : null),

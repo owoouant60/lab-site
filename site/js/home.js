@@ -51,6 +51,6 @@ Lab.start(({ lab, members, projects, info }) => {
   // 가입 안내 타일에 길드장 이름
   if (info && info.leader) {
     document.getElementById('join-text').textContent =
-      `가입 문의는 길드장 ${info.leader}에게 하면 됩니다. 신입이 처음 할 일도 정리해 두었어요.`;
+      `가입 문의는 길드장(연구실 학생 대표) ${info.leader}에게 하면 됩니다. 신입이 처음 할 일도 정리해 두었어요.`;
   }
 });

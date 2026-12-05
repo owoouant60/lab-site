@@ -661,6 +661,11 @@ a.tag:hover {
   font-weight: 600;
 }
 
+.badge--leader {
+  background: var(--color-button);
+  color: var(--color-on-button);
+}
+
 .badge--available {
   background: var(--color-accent-soft);
   color: var(--color-accent);
@@ -741,6 +746,13 @@ a.tag:hover {
 .card-title {
   margin: 0;
   font-size: 1.0625rem;
+}
+
+.card-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
 
 .card-sub {
@@ -893,32 +905,62 @@ select {
   font-size: 0.875rem;
 }
 
+/* 신입이 처음 할 일: 번호 목록 (눌러서 체크하는 기능은 없음) */
 .checklist {
-  display: grid;
-  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
+  counter-reset: todo;
 }
 
 .checklist li {
   display: flex;
   align-items: flex-start;
   gap: 12px;
+  margin-bottom: 8px;
   padding: 12px 14px;
   border-radius: var(--radius-inner);
   background: var(--color-page);
   font-size: 0.9375rem;
+  counter-increment: todo;
+  break-inside: avoid;
 }
 
 .checklist li::before {
-  content: "";
-  flex: 0 0 18px;
-  height: 18px;
-  margin-top: 3px;
-  border: 2px solid var(--color-accent);
-  border-radius: 6px;
-  background: var(--color-tile);
+  content: counter(todo);
+  flex: 0 0 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  display: grid;
+  place-items: center;
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+@media (min-width: 900px) {
+  .checklist {
+    columns: 2;
+    column-gap: 12px;
+  }
+}
+
+/* 지원 전에 궁금한 점 */
+.faq {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.faq dt {
+  font-weight: 700;
+}
+
+.faq dd {
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.9375rem;
 }
 
 .contact-name {
