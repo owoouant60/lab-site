@@ -29,7 +29,11 @@
   /* 모양 */
   --radius-tile: 22px;              /* 타일 모서리 */
   --radius-inner: 14px;             /* 타일 안 작은 상자·버튼 모서리 */
-  --radius-pill: 999px;             /* 태그·배지 모서리 */
+  --radius-pill: 999px;             /* 배지·바로가기·막대 모서리 (양 끝이 둥근 알약 모양) */
+  --radius-tag: 1.2em;              /* 태그 모서리: 한 줄이면 알약 모양, 글자가 커져 여러 줄로 접혀도 글자가 안에 들어온다 */
+  --size-brand-mark: 2rem;          /* 머리글 로고 네모 (기본 32px, 글자 크기 설정을 따라 커짐) */
+  --size-avatar: 3.25rem;           /* 구성원 이름 첫 글자 네모 (기본 52px) */
+  --size-dday: 3.5rem;              /* 마감까지 남은 날 네모 (기본 56px) */
   --sidebar-width: 232px;           /* 데스크톱 왼쪽 메뉴 너비 */
   --content-max: 1120px;            /* 본문 최대 너비 */
   --gap: 12px;                      /* 타일 사이 간격 (휴대폰) */
@@ -146,9 +150,9 @@ h3 {
 }
 
 .brand-mark {
-  flex: 0 0 32px;
-  width: 32px;
-  height: 32px;
+  flex: 0 0 var(--size-brand-mark);
+  width: var(--size-brand-mark);
+  height: var(--size-brand-mark);
   border-radius: 10px;
   background: var(--color-accent);
   color: var(--color-on-accent);
@@ -518,9 +522,9 @@ h3 {
 
 /* 마감까지 남은 날 (네모 상자) */
 .dday {
-  flex: 0 0 56px;
-  width: 56px;
-  height: 56px;
+  flex: 0 0 var(--size-dday);
+  width: var(--size-dday);
+  height: var(--size-dday);
   border-radius: var(--radius-inner);
   background: var(--color-accent-soft);
   color: var(--color-accent);
@@ -659,7 +663,7 @@ h3 {
 .tag {
   display: inline-block;
   padding: 3px 10px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-tag);
   background: var(--color-page);
   color: var(--color-text);
   font-size: 0.8125rem;
@@ -782,12 +786,19 @@ a.tag:hover {
 
 .card-head {
   display: flex;
+  flex-wrap: wrap;               /* 글자가 커져 자리가 모자라면 배지가 다음 줄로 */
   align-items: center;
   gap: 12px;
 }
 
 .card-head > div {
   min-width: 0;
+}
+
+/* 이름·제목 칸: 남는 폭을 채우되, 5글자쯤(5rem)보다 좁아지면 옆 배지를 다음 줄로 보낸다
+   (글꼴 200%에서 이름이 한 글자씩 세로로 접히지 않게) */
+.card-head > div:not(.avatar):not(.dday) {
+  flex: 1 1 5rem;
 }
 
 .card-head .badge--available,
@@ -797,9 +808,9 @@ a.tag:hover {
 }
 
 .avatar {
-  flex: 0 0 52px;
-  width: 52px;
-  height: 52px;
+  flex: 0 0 var(--size-avatar);
+  width: var(--size-avatar);
+  height: var(--size-avatar);
   border-radius: var(--radius-inner);
   background: var(--color-accent-soft);
   color: var(--color-accent);
