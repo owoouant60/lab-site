@@ -439,29 +439,80 @@
     return '';
   }
 
-  // 프로젝트 카드. compact: 홈에서 쓰는 짧은 카드
-  function projectCard(p, { compact = false } = {}) {
-    const state = recruitState(p);
-    const top = h('div', { class: 'card-top' },
-      state === 'open' ? badge('모집 중', 'open') : null,
-      state === 'closed' ? badge('마감', 'closed') : null,
-      compact ? null : badge(p.state === '진행' ? '진행 중' : '완료', 'state'),
-      state !== 'none' ? h('span', { class: 'deadline' }, deadlineText(p, state)) : null);
-
-    const title = h('h3', { class: 'card-title' },
-      compact ? h('a', { href: `projects.html#${p.id}` }, p.name) : p.name);
-
-    const fields = h('dl', { class: 'fields' },
-      field('필요한 역량', tagList(p.skills, '적혀 있지 않음')),
-      compact ? null : field('참여자', tagList(p.members, '아직 없음')));
-
-    return h('article', { class: 'card', id: compact ? null : p.id },
-      top,
-      title,
-      p.description ? h('p', { class: 'card-text' }, p.description) : null,
-      fields,
-      !compact && p.updated ? h('p', { class: 'card-foot' }, `정보 수정일 ${formatDate(p.updated)}`) : null);
+  // 네모 상자 안에 넣을 짧은 날짜: 올해면 12.20, 다른 해면 27.01.15
+  function shortDate(iso) {
+    const [y, m, d] = iso.split('-');
+    return y === TODAY.slice(0, 4) ? `${m}.${d}` : `${y.slice(2)}.${m}.${d}`;
   }
+
+  // 마감까지 남은 날을 보여 주는 네모 상자 (모집하는 프로젝트만)
+  function ddayBox(p) {
+    const state = recruitState(p);
+    if (state === 'none') return null;
+    if (state === 'closed') return h('div', { class: 'dday dday--closed' }, '마감', h('small', null, shortDate(p.deadline)));
+    if (!p.deadline) return h('div', { class: 'dday' }, '상시');
+    const left = daysFromToday(p.deadline);
+    return h('div', { class: 'dday' }, left === 0 ? '오늘' : `D-${left}`, h('small', null, shortDate(p.deadline)));
+  }
+
+  // 프로젝트 타일 (프로젝트 페이지)
+  function projectCard(p) {
+    const state = recruitState(p);
+    return h('article', { class: 'tile card', id: p.id },
+      h('div', { class: 'card-head' },
+        ddayBox(p),
+        h('div', null,
+          h('h3', { class: 'card-title' }, p.name),
+          h('div', { class: 'badges' },
+            state === 'open' ? badge('모집 중', 'open') : null,
+            state === 'closed' ? badge('마감', 'closed') : null,
+            badge(p.state === '진행' ? '진행 중' : '완료', 'state')))),
+      state !== 'none' ? h('p', { class: 'card-sub' }, deadlineText(p, state)) : null,
+      p.description ? h('p', { class: 'card-text' }, p.description) : null,
+      h('dl', { class: 'fields' },
+        field('필요한 역량', tagList(p.skills, '적혀 있지 않음')),
+        field('참여자', tagList(p.members, '아직 없음'))),
+      p.updated ? h('p', { class: 'card-foot' }, `정보 수정일 ${formatDate(p.updated)}`) : null);
+  }
+
+  // 프로젝트 한 줄 (홈의 '함께할 사람을 찾아요' 타일)
+  function projectLine(p) {
+    return h('li', null,
+      h('a', { class: 'row', href: `projects.html#${p.id}` },
+        ddayBox(p),
+        h('span', null,
+          h('span', { class: 'row-title' }, p.name),
+          p.skills.length ? h('span', { class: 'row-sub' }, p.skills.join(' · ')) : null)));
+  }
+
+  // 아바타 글자: 한글 세 글자 이상이면 뒤 두 글자(이름), 영문은 머리글자
+  function initials(name) {
+    const compact = name.replace(/\s+/g, '');
+    if (/^[A-Za-z]/.test(compact)) {
+      return name.trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+    }
+    const chars = Array.from(compact);
+    return chars.length >= 3 ? chars.slice(-2).join('') : chars.join('');
+  }
+
+  // 분야별 사람 수 (관심 분야 + 잘하는 분야, 한 사람은 분야마다 한 번만 센다). 많은 순
+  function fieldStats(members) {
+    const map = new Map();
+    for (const m of members) {
+      const seen = new Set();
+      for (const name of [...m.interests, ...m.skills]) {
+        const key = squash(name);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (!map.has(key)) map.set(key, { name, key, count: 0 });
+        map.get(key).count += 1;
+      }
+    }
+    return [...map.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ko'));
+  }
+
+  // 그 사람이 이 분야(squash한 글자)에 해당하는지
+  const hasField = (m, key) => [...m.interests, ...m.skills].some((f) => squash(f) === key);
 
   function statusMessage(container, text, isError) {
     container.append(h('p', { class: `status-msg${isError ? ' status-msg--error' : ''}`, role: isError ? 'alert' : null }, text));
@@ -510,6 +561,7 @@
   function applyLab(info) {
     if (!info) return;
     document.querySelectorAll('[data-lab-name]').forEach((el) => { el.textContent = info.name; });
+    document.querySelectorAll('[data-lab-initial]').forEach((el) => { el.textContent = Array.from(info.name)[0] || ''; });
     const page = document.body.dataset.page;
     document.title = page ? `${page} · ${info.name}` : info.name;
   }
@@ -539,6 +591,12 @@
     badge,
     tagList,
     projectCard,
+    projectLine,
+    ddayBox,
+    deadlineText,
+    initials,
+    fieldStats,
+    hasField,
     recruitState,
     statusMessage,
     loadErrorText,

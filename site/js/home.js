@@ -1,38 +1,56 @@
-/* 홈: 연구실 소개, 지금 모집 중인 프로젝트, 다른 페이지로 가는 길 */
+/* 홈: 연구실 소개, 숫자 타일, 모집 중인 프로젝트, 사람이 많은 분야, 가입 안내 */
 Lab.start(({ lab, members, projects, info }) => {
+  const { h } = Lab;
+  const setStat = (id, n, unit) => document.getElementById(id).replaceChildren(String(n), h('small', null, unit));
+
   // 연구실 한 줄 소개
   const intro = document.getElementById('lab-intro');
   if (info) intro.textContent = info.intro;
   else if (lab.error) intro.textContent = Lab.loadErrorText(lab);
 
-  // 지금 모집 중인 프로젝트 (마감 전만). 마감이 가까운 것부터, 상시 모집은 뒤로
-  const box = document.getElementById('open-projects');
-  box.replaceChildren();
-  let openCount = 0;
+  // 모집 중인 프로젝트 (마감 전만). 마감이 가까운 것부터, 상시 모집은 뒤로
+  const openBox = document.getElementById('open-projects');
+  openBox.replaceChildren();
   if (projects.error) {
-    Lab.statusMessage(box, Lab.loadErrorText(projects), true);
+    Lab.statusMessage(openBox, Lab.loadErrorText(projects), true);
   } else {
     const open = projects.items
       .filter((p) => Lab.recruitState(p) === 'open')
       .sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
-    openCount = open.length;
+    setStat('stat-open', open.length, '개');
+    setStat('stat-running', projects.items.filter((p) => p.state === '진행').length, '개');
     if (open.length) {
-      open.forEach((p) => box.append(Lab.projectCard(p, { compact: true })));
+      openBox.append(h('ul', { class: 'rows' }, open.map(Lab.projectLine)));
     } else {
-      Lab.statusMessage(box, '지금 모집 중인 프로젝트가 없습니다. 진행 중인 프로젝트는 프로젝트 페이지에서 볼 수 있습니다.');
+      Lab.statusMessage(openBox, '지금 모집 중인 프로젝트가 없습니다. 진행 중인 프로젝트는 프로젝트 페이지에서 볼 수 있습니다.');
     }
   }
 
-  // 둘러보기 카드에 숫자 넣기
-  if (!members.error) {
-    const available = members.items.filter((m) => m.availability === '가능').length;
-    document.getElementById('count-members').textContent = `활동 중 ${members.items.length}명 · 참여 가능 ${available}명`;
+  // 사람이 많은 분야 (상위 5개). 막대를 누르면 그 분야 구성원만 보기
+  const barBox = document.getElementById('field-bars');
+  barBox.replaceChildren();
+  if (members.error) {
+    Lab.statusMessage(barBox, Lab.loadErrorText(members), true);
+  } else {
+    setStat('stat-members', members.items.length, '명');
+    setStat('stat-available', members.items.filter((m) => m.availability === '가능').length, '명');
+    const top = Lab.fieldStats(members.items).slice(0, 5);
+    if (top.length) {
+      const max = top[0].count;
+      barBox.append(h('ul', { class: 'bars' }, top.map((f) => h('li', null,
+        h('a', { class: 'bar', href: `members.html?field=${encodeURIComponent(f.name)}`, 'aria-label': `${f.name} ${f.count}명` },
+          h('span', null, f.name),
+          h('span', { class: 'bar-track', 'aria-hidden': 'true' },
+            h('span', { class: 'bar-fill', style: `width: ${Math.round((f.count / max) * 100)}%` })),
+          h('span', { class: 'bar-count', 'aria-hidden': 'true' }, f.count))))));
+    } else {
+      Lab.statusMessage(barBox, '아직 등록된 분야가 없습니다.');
+    }
   }
-  if (!projects.error) {
-    const running = projects.items.filter((p) => p.state === '진행').length;
-    document.getElementById('count-projects').textContent = `진행 중 ${running}개 · 모집 중 ${openCount}개`;
-  }
+
+  // 가입 안내 타일에 길드장 이름
   if (info && info.leader) {
-    document.getElementById('count-join').textContent = `가입 문의: 길드장 ${info.leader}`;
+    document.getElementById('join-text').textContent =
+      `가입 문의는 길드장 ${info.leader}에게 하면 됩니다. 신입이 처음 할 일도 정리해 두었어요.`;
   }
 });
