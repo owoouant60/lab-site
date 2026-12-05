@@ -1,0 +1,554 @@
+/*
+ * 공통 스크립트: CSV 읽기, 데이터 확인, 화면 그리기 도구
+ *
+ * 관리자는 이 파일을 고치지 않아도 됩니다. 내용은 data/ 폴더의 CSV 3개만 고치세요.
+ * 모든 페이지가 이 파일을 함께 씁니다. 페이지별 화면은 home.js, members.js,
+ * projects.js, join.js가 그립니다.
+ */
+(() => {
+  'use strict';
+
+  /* ===============================================================
+     1. CSV 파일과 칸 이름(제목 줄)
+        제목 줄은 띄어쓰기를 무시하고 맞춥니다. ('관심분야'도 '관심 분야'로 인식)
+        칸 순서는 바뀌어도 됩니다.
+     =============================================================== */
+  const TABLES = {
+    lab: {
+      file: 'data/lab.csv',
+      label: '연구실 정보',
+      columns: { name: '연구실 이름', intro: '한 줄 소개', leader: '길드장 이름', contact: '가입 문의 방법' },
+      required: ['name'],
+      toItem: labRow,
+    },
+    members: {
+      file: 'data/members.csv',
+      label: '구성원 정보',
+      columns: {
+        name: '이름', grade: '학년', status: '상태', interests: '관심 분야', skills: '잘하는 분야',
+        projects: '참여 프로젝트', availability: '참여 의사', updated: '수정일',
+      },
+      required: ['name', 'status'],
+      toItem: memberRow,
+    },
+    projects: {
+      file: 'data/projects.csv',
+      label: '프로젝트 정보',
+      columns: {
+        name: '프로젝트명', description: '설명', state: '상태', recruit: '모집 여부',
+        skills: '필요한 역량', deadline: '마감일', updated: '수정일',
+      },
+      required: ['name', 'state'],
+      toItem: projectRow,
+    },
+  };
+
+  /* ===============================================================
+     2. 작은 도구: 글자 다듬기, 날짜
+     =============================================================== */
+  // 비교용: 띄어쓰기·대소문자를 무시한다 ('3D 프린팅' = '3D프린팅')
+  const squash = (s) => String(s).replace(/\s+/g, '').toLowerCase();
+  // 표시용: 겹친 띄어쓰기를 하나로
+  const clean = (s) => String(s).replace(/\s+/g, ' ').trim();
+  // 여러 줄 글(설명): 줄바꿈은 살리고 줄마다 앞뒤 공백 정리
+  const cleanText = (s) => String(s).split(/\r\n|\r|\n/).map(clean).join('\n').trim();
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const localDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const TODAY = localDate(new Date());
+
+  // 2026-12-20, 2026.12.20, 2026/12/20, 2026. 12. 20. 을 모두 받아 2026-12-20으로 바꾼다
+  function parseDate(value) {
+    const m = /^(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\s*\.?$/.exec(String(value).trim());
+    if (!m) return null;
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    const date = new Date(y, mo - 1, d);
+    if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== d) return null;
+    return `${y}-${pad(mo)}-${pad(d)}`;
+  }
+
+  const formatDate = (iso) => iso.replace(/-/g, '.');
+
+  function daysFromToday(iso) {
+    const [y1, m1, d1] = TODAY.split('-').map(Number);
+    const [y2, m2, d2] = iso.split('-').map(Number);
+    return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+  }
+
+  // 한 칸에 여러 값: ';'로 나눈다 (실수로 쓴 쉼표·전각 기호도 나눔). 같은 값은 한 번만.
+  function splitList(value) {
+    const seen = new Set();
+    const out = [];
+    for (const part of String(value).split(/[;；,，]/)) {
+      const v = clean(part);
+      if (!v || seen.has(squash(v))) continue;
+      seen.add(squash(v));
+      out.push(v);
+    }
+    return out;
+  }
+
+  // 정해진 값 중 하나로 맞춘다. options = { 표준값: [다른 표기들] }
+  function pick(value, options) {
+    const k = squash(value);
+    for (const [canon, others] of Object.entries(options)) {
+      if (squash(canon) === k || others.some((o) => squash(o) === k)) return canon;
+    }
+    return null;
+  }
+
+  /* ===============================================================
+     3. 글자 인코딩
+        엑셀에서 "CSV UTF-8"이 아니라 그냥 "CSV"로 저장하면
+        한글 윈도우에서는 CP949(EUC-KR)로 저장된다. UTF-8로 읽다가
+        깨지면 EUC-KR로 다시 읽는다.
+     =============================================================== */
+  function decode(buffer) {
+    try {
+      return { text: new TextDecoder('utf-8', { fatal: true }).decode(buffer), encoding: 'UTF-8' };
+    } catch (notUtf8) {
+      try {
+        return { text: new TextDecoder('euc-kr').decode(buffer), encoding: 'EUC-KR(CP949)' };
+      } catch (noEucKr) {
+        return { text: new TextDecoder('utf-8').decode(buffer), encoding: 'UTF-8(일부 글자 깨짐)' };
+      }
+    }
+  }
+
+  /* ===============================================================
+     4. CSV 읽기
+        - 따옴표로 감싼 칸 안의 쉼표·줄바꿈·따옴표("")를 처리한다
+        - 줄 번호는 엑셀 행 번호와 같게 센다 (제목 줄 = 1)
+        - 따옴표가 닫히지 않은 줄은 그 줄만 건너뛰고 다음 줄부터 다시 읽는다
+     =============================================================== */
+  function parseCsv(text) {
+    const records = [];
+    const broken = [];
+    const n = text.length;
+    let i = 0;
+    let no = 0;
+
+    while (i < n) {
+      const start = i;
+      const cells = [];
+      let cell = '';
+      let quoted = false;
+      no += 1;
+
+      while (i < n) {
+        const ch = text[i];
+        if (quoted) {
+          if (ch === '"') {
+            if (text[i + 1] === '"') {
+              cell += '"';
+              i += 2;
+            } else {
+              quoted = false;
+              i += 1;
+            }
+          } else {
+            cell += ch;
+            i += 1;
+          }
+          continue;
+        }
+        if (ch === '"' && cell.trim() === '') {
+          quoted = true;
+          cell = '';
+          i += 1;
+        } else if (ch === ',') {
+          cells.push(cell);
+          cell = '';
+          i += 1;
+        } else if (ch === '\r' || ch === '\n') {
+          i += ch === '\r' && text[i + 1] === '\n' ? 2 : 1;
+          break;
+        } else {
+          cell += ch;
+          i += 1;
+        }
+      }
+
+      if (quoted) {
+        broken.push({ no, message: '따옴표(")가 닫히지 않았습니다.' });
+        let j = start;
+        while (j < n && text[j] !== '\n' && text[j] !== '\r') j += 1;
+        i = j + (text[j] === '\r' && text[j + 1] === '\n' ? 2 : 1);
+        continue;
+      }
+      cells.push(cell);
+      records.push({ no, cells });
+    }
+    return { records, broken };
+  }
+
+  /* ===============================================================
+     5. 줄 단위 확인
+        꼭 필요한 값이 잘못되면 { skip: 이유 } → 그 줄을 건너뛴다
+        덜 중요한 값이 잘못되면 notes에 적고, 그 값만 비운 채 표시한다
+     =============================================================== */
+  function dateField(value, title, notes, fallbackText) {
+    if (!value) return '';
+    const iso = parseDate(value);
+    if (!iso) {
+      notes.push(`${title}은 2026-12-20처럼 적어 주세요(지금: '${value}'). ${fallbackText || '날짜를 표시하지 않았습니다.'}`);
+    }
+    return iso || '';
+  }
+
+  function labRow(raw) {
+    if (!raw.name) return { skip: '연구실 이름이 비어 있습니다.' };
+    return { name: clean(raw.name), intro: cleanText(raw.intro), leader: clean(raw.leader), contact: clean(raw.contact) };
+  }
+
+  function memberRow(raw, notes) {
+    if (!raw.name) return { skip: '이름이 비어 있습니다.' };
+    const status = pick(raw.status, { 활동: ['활동중'], 졸업: ['졸업생'] });
+    if (!status) return { skip: `상태는 '활동' 또는 '졸업'이어야 합니다(지금: '${raw.status || '빈칸'}').` };
+    if (status === '졸업') return { name: clean(raw.name), status };
+
+    let grade = '';
+    if (raw.grade) {
+      const m = /^([1-9])\s*(학년)?$/.exec(raw.grade);
+      if (m) grade = m[1];
+      else notes.push(`학년은 1~4 같은 숫자로 적어 주세요(지금: '${raw.grade}'). 학년을 표시하지 않았습니다.`);
+    }
+
+    let availability = '';
+    if (raw.availability) {
+      availability = pick(raw.availability, { 가능: ['참여가능', 'o'], 어려움: ['참여어려움', '불가능', 'x'] }) || '';
+      if (!availability) {
+        notes.push(`참여 의사는 '가능' 또는 '어려움'으로 적어 주세요(지금: '${raw.availability}'). 참여 의사를 표시하지 않았습니다.`);
+      }
+    }
+
+    return {
+      name: clean(raw.name),
+      status,
+      grade,
+      interests: splitList(raw.interests),
+      skills: splitList(raw.skills),
+      projects: splitList(raw.projects),
+      availability,
+      updated: dateField(raw.updated, '수정일', notes),
+    };
+  }
+
+  function projectRow(raw, notes) {
+    if (!raw.name) return { skip: '프로젝트명이 비어 있습니다.' };
+    const state = pick(raw.state, { 진행: ['진행중'], 완료: ['종료'] });
+    if (!state) return { skip: `상태는 '진행' 또는 '완료'여야 합니다(지금: '${raw.state || '빈칸'}').` };
+
+    let recruit = false;
+    if (raw.recruit) {
+      const r = pick(raw.recruit, {
+        예: ['네', 'o', 'y', 'yes', '모집', '모집중'],
+        아니오: ['아니요', 'x', 'n', 'no', '없음', '모집안함', '-'],
+      });
+      if (!r) notes.push(`모집 여부는 '예' 또는 '아니오'로 적어 주세요(지금: '${raw.recruit}'). 모집하지 않는 것으로 표시했습니다.`);
+      recruit = r === '예';
+    }
+
+    return {
+      name: clean(raw.name),
+      description: cleanText(raw.description),
+      state,
+      recruit: recruit && state === '진행', // 완료된 프로젝트는 모집하지 않는다
+      skills: splitList(raw.skills),
+      deadline: dateField(raw.deadline, '마감일', notes, '마감일이 없는 것(상시 모집)으로 표시했습니다.'),
+      updated: dateField(raw.updated, '수정일', notes),
+    };
+  }
+
+  /* ===============================================================
+     6. CSV 글 → 표시할 항목 목록
+     =============================================================== */
+  function buildTable(text, spec) {
+    const issues = [];
+    const { records, broken } = parseCsv(text);
+    broken.forEach((b) => issues.push({ no: b.no, message: `${b.message} 이 줄을 건너뛰었습니다.`, skipped: true }));
+
+    const isBlank = (rec) => rec.cells.every((c) => c.trim() === '');
+    const headerRec = records.find((rec) => !isBlank(rec));
+    if (!headerRec) return { items: [], issues, error: `${spec.file} 파일에 내용이 없습니다.` };
+
+    const header = headerRec.cells.map(squash);
+    const index = {};
+    for (const [key, title] of Object.entries(spec.columns)) {
+      const at = header.indexOf(squash(title));
+      if (at >= 0) index[key] = at;
+    }
+    const missing = spec.required.filter((key) => !(key in index)).map((key) => `'${spec.columns[key]}'`);
+    if (missing.length) {
+      return { items: [], issues, error: `${spec.file}의 제목 줄(첫 줄)에 꼭 있어야 하는 칸이 없습니다: ${missing.join(', ')}` };
+    }
+    for (const [key, title] of Object.entries(spec.columns)) {
+      if (!(key in index)) {
+        issues.push({ no: headerRec.no, message: `제목 줄에 '${title}' 칸이 없습니다. 이 칸은 비어 있는 것으로 봅니다.`, skipped: false });
+      }
+    }
+
+    const width = headerRec.cells.length;
+    const items = [];
+    for (const rec of records) {
+      if (rec.no <= headerRec.no || isBlank(rec)) continue;
+      if (rec.cells.length > width && rec.cells.slice(width).some((c) => c.trim() !== '')) {
+        issues.push({
+          no: rec.no,
+          message: `칸 수(${rec.cells.length}칸)가 제목 줄(${width}칸)보다 많습니다. 쉼표가 들어간 내용은 큰따옴표로 감싸야 합니다. 이 줄을 건너뛰었습니다.`,
+          skipped: true,
+        });
+        continue;
+      }
+      const raw = {};
+      for (const key of Object.keys(spec.columns)) {
+        raw[key] = key in index ? (rec.cells[index[key]] || '').trim() : '';
+      }
+      const notes = [];
+      const item = spec.toItem(raw, notes);
+      if (item.skip) {
+        issues.push({ no: rec.no, message: `${item.skip} 이 줄을 건너뛰었습니다.`, skipped: true });
+        continue;
+      }
+      notes.forEach((message) => issues.push({ no: rec.no, message, skipped: false }));
+      item.row = rec.no;
+      items.push(item);
+    }
+    issues.sort((a, b) => a.no - b.no);
+    return { items, issues, error: null };
+  }
+
+  /* ===============================================================
+     7. 불러오기
+     =============================================================== */
+  async function loadTable(key) {
+    const spec = TABLES[key];
+    const table = { key, file: spec.file, label: spec.label, items: [], issues: [], error: null };
+
+    if (location.protocol === 'file:') {
+      table.error = '파일을 직접 열면 데이터를 읽을 수 없습니다. README의 "내 컴퓨터에서 미리 보기"를 참고해 로컬 서버로 열어 주세요.';
+      return table;
+    }
+    try {
+      const res = await fetch(spec.file, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const { text, encoding } = decode(await res.arrayBuffer());
+      if (encoding !== 'UTF-8') {
+        console.warn(`[데이터] ${spec.file}: ${encoding} 형식으로 읽었습니다. 엑셀에서 "CSV UTF-8(쉼표로 분리)"로 저장하면 더 안전합니다.`);
+      }
+      Object.assign(table, buildTable(text, spec));
+    } catch (err) {
+      table.error = `${spec.file} 파일을 불러오지 못했습니다.`;
+      console.error(`[데이터] ${spec.file}`, err);
+    }
+    return table;
+  }
+
+  // 구성원의 '참여 프로젝트'와 projects.csv의 프로젝트를 이어 준다
+  function connect(members, projects) {
+    const byName = new Map();
+    projects.items.forEach((p, i) => {
+      p.id = `project-${i + 1}`;
+      p.members = [];
+      if (!byName.has(squash(p.name))) byName.set(squash(p.name), p);
+    });
+    for (const m of members.items) {
+      m.projectLinks = m.projects.map((name) => {
+        const p = byName.get(squash(name));
+        if (p) {
+          p.members.push(m.name);
+        } else if (!projects.error) {
+          members.issues.push({
+            no: m.row,
+            message: `참여 프로젝트 '${name}'이(가) projects.csv에 없습니다. 프로젝트명과 똑같이 적었는지 확인해 주세요. (링크 없이 표시했습니다)`,
+            skipped: false,
+          });
+        }
+        return { text: name, href: p ? `projects.html#${p.id}` : null };
+      });
+    }
+  }
+
+  async function loadAll() {
+    const [lab, members, projects] = await Promise.all(['lab', 'members', 'projects'].map(loadTable));
+
+    // 졸업생은 어디에도 표시하지 않는다
+    members.items = members.items.filter((m) => m.status === '활동');
+    connect(members, projects);
+
+    if (lab.items.length > 1) {
+      lab.issues.push({ no: lab.items[1].row, message: 'lab.csv는 첫 번째 내용 줄만 씁니다. 이 줄부터는 무시했습니다.', skipped: true });
+    }
+    for (const t of [lab, members, projects]) {
+      t.issues.forEach((i) => console.warn(`[데이터] ${t.file} ${i.no}번째 줄: ${i.message}`));
+    }
+    return { lab, members, projects, info: lab.items[0] || null };
+  }
+
+  /* ===============================================================
+     8. 화면 그리기 도구
+        데이터는 모두 textContent로 넣는다 (CSV에 HTML이 섞여도 그대로 글자로 보임)
+     =============================================================== */
+  function h(tag, props, ...children) {
+    const el = document.createElement(tag);
+    if (props) {
+      for (const [k, v] of Object.entries(props)) {
+        if (v === null || v === undefined || v === false) continue;
+        if (k === 'class') el.className = v;
+        else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+        else el.setAttribute(k, v === true ? '' : v);
+      }
+    }
+    for (const c of children.flat(Infinity)) {
+      if (c === null || c === undefined || c === false || c === '') continue;
+      el.append(c instanceof Node ? c : String(c));
+    }
+    return el;
+  }
+
+  const field = (title, content) => h('div', null, h('dt', null, title), h('dd', null, content));
+
+  const badge = (text, kind) => h('span', { class: `badge badge--${kind}` }, text);
+
+  // values: 글자 배열 또는 { text, href } 배열. match: 강조할 값(squash한 글자)
+  function tagList(values, emptyText, match) {
+    if (!values || !values.length) return h('span', { class: 'empty-value' }, emptyText);
+    return h('ul', { class: 'tags' }, values.map((v) => {
+      const item = typeof v === 'string' ? { text: v } : v;
+      const cls = `tag${match && squash(item.text) === match ? ' tag--match' : ''}`;
+      return h('li', null, item.href ? h('a', { class: cls, href: item.href }, item.text) : h('span', { class: cls }, item.text));
+    }));
+  }
+
+  // 모집 상태: open(모집 중) / closed(마감일 지남) / none(모집 안 함)
+  function recruitState(p) {
+    if (!p.recruit) return 'none';
+    if (p.deadline && p.deadline < TODAY) return 'closed';
+    return 'open';
+  }
+
+  function deadlineText(p, state) {
+    if (state === 'open') {
+      if (!p.deadline) return '상시 모집';
+      const left = daysFromToday(p.deadline);
+      return `${formatDate(p.deadline)} 마감 · ${left === 0 ? '오늘 마감' : `D-${left}`}`;
+    }
+    if (state === 'closed') return `${formatDate(p.deadline)} 모집 마감`;
+    return '';
+  }
+
+  // 프로젝트 카드. compact: 홈에서 쓰는 짧은 카드
+  function projectCard(p, { compact = false } = {}) {
+    const state = recruitState(p);
+    const top = h('div', { class: 'card-top' },
+      state === 'open' ? badge('모집 중', 'open') : null,
+      state === 'closed' ? badge('마감', 'closed') : null,
+      compact ? null : badge(p.state === '진행' ? '진행 중' : '완료', 'state'),
+      state !== 'none' ? h('span', { class: 'deadline' }, deadlineText(p, state)) : null);
+
+    const title = h('h3', { class: 'card-title' },
+      compact ? h('a', { href: `projects.html#${p.id}` }, p.name) : p.name);
+
+    const fields = h('dl', { class: 'fields' },
+      field('필요한 역량', tagList(p.skills, '적혀 있지 않음')),
+      compact ? null : field('참여자', tagList(p.members, '아직 없음')));
+
+    return h('article', { class: 'card', id: compact ? null : p.id },
+      top,
+      title,
+      p.description ? h('p', { class: 'card-text' }, p.description) : null,
+      fields,
+      !compact && p.updated ? h('p', { class: 'card-foot' }, `정보 수정일 ${formatDate(p.updated)}`) : null);
+  }
+
+  function statusMessage(container, text, isError) {
+    container.append(h('p', { class: `status-msg${isError ? ' status-msg--error' : ''}`, role: isError ? 'alert' : null }, text));
+  }
+
+  const loadErrorText = (table) => `${table.label}를 불러오지 못했습니다. ${table.error}`;
+
+  // 글 속의 메일 주소·인터넷 주소를 누를 수 있는 링크로 바꾼다
+  function linkify(text) {
+    const out = [];
+    const re = /(https?:\/\/[^\s<>"']+)|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
+    let last = 0;
+    let m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) out.push(text.slice(last, m.index));
+      if (m[1]) {
+        const url = m[1].replace(/[.,)\]]+$/, '');
+        out.push(h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, url));
+        last = m.index + url.length;
+        re.lastIndex = last;
+      } else {
+        out.push(h('a', { href: `mailto:${m[2]}` }, m[2]));
+        last = re.lastIndex;
+      }
+    }
+    if (last < text.length) out.push(text.slice(last));
+    return out;
+  }
+
+  // 관리자용: 데이터 파일에서 고칠 곳 목록 (평소에는 접혀 있음)
+  function showIssues({ lab, members, projects }) {
+    const lines = [];
+    for (const t of [lab, members, projects]) {
+      if (t.error) lines.push(`${t.file}: ${t.error}`);
+      t.issues.forEach((i) => lines.push(`${t.file} ${i.no}번째 줄: ${i.message}`));
+    }
+    if (!lines.length) return;
+    const slot = document.getElementById('data-issues') || document.querySelector('main');
+    slot.append(h('details', { class: 'data-issues' },
+      h('summary', null, `관리자 확인: 데이터 파일에서 고칠 곳 ${lines.length}개`),
+      h('ul', null, lines.map((line) => h('li', null, line))),
+      h('p', null, '사이트는 읽을 수 있는 줄만 표시하고 있습니다. 고치는 방법은 관리자 안내 문서(README)의 "문제가 생겼을 때"를 보세요.')));
+  }
+
+  // 머리글의 연구실 이름과 브라우저 탭 제목을 lab.csv 내용으로 채운다
+  function applyLab(info) {
+    if (!info) return;
+    document.querySelectorAll('[data-lab-name]').forEach((el) => { el.textContent = info.name; });
+    const page = document.body.dataset.page;
+    document.title = page ? `${page} · ${info.name}` : info.name;
+  }
+
+  // 페이지 시작: 데이터를 읽고 → 페이지 화면을 그리고 → 관리자 확인 상자를 붙인다
+  function start(render) {
+    loadAll().then((data) => {
+      applyLab(data.info);
+      try {
+        render(data);
+      } catch (err) {
+        console.error('[화면] 그리는 중 오류', err);
+        statusMessage(document.querySelector('main'), '화면을 그리는 중 문제가 생겼습니다. 잠시 뒤 다시 열어 주세요.', true);
+      }
+      showIssues(data);
+    }).catch((err) => {
+      console.error('[데이터] 불러오기 실패', err);
+      statusMessage(document.querySelector('main'), '정보를 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.', true);
+    });
+  }
+
+  window.Lab = {
+    TODAY,
+    start,
+    h,
+    field,
+    badge,
+    tagList,
+    projectCard,
+    recruitState,
+    statusMessage,
+    loadErrorText,
+    linkify,
+    squash,
+    formatDate,
+    // 아래는 점검용 (브라우저 콘솔에서 직접 확인할 때)
+    parseCsv,
+    buildTable,
+    decode,
+    TABLES,
+  };
+})();
