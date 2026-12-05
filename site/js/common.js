@@ -462,7 +462,7 @@
       h('div', { class: 'card-head' },
         ddayBox(p),
         h('div', null,
-          h('h3', { class: 'card-title' }, p.name),
+          h('h2', { class: 'card-title' }, p.name),
           h('div', { class: 'badges' },
             state === 'open' ? badge('모집 중', 'open') : null,
             state === 'closed' ? badge('마감', 'closed') : null,
