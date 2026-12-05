@@ -11,7 +11,7 @@
   /* ===============================================================
      1. CSV 파일과 칸 이름(제목 줄)
         제목 줄은 띄어쓰기를 무시하고 맞춥니다. ('관심분야'도 '관심 분야'로 인식)
-        칸 순서는 바뀌어도 됩니다.
+        칸 순서는 바뀌어도 됩니다. multiline: 칸 안에서 줄을 바꿀 수 있는 칸
      =============================================================== */
   const TABLES = {
     lab: {
@@ -19,6 +19,7 @@
       label: '연구실 정보',
       columns: { name: '연구실 이름', intro: '한 줄 소개', leader: '길드장 이름', contact: '가입 문의 방법' },
       required: ['name'],
+      multiline: ['intro'],
       toItem: labRow,
     },
     members: {
@@ -29,6 +30,7 @@
         projects: '참여 프로젝트', availability: '참여 의사', updated: '수정일',
       },
       required: ['name', 'status'],
+      multiline: [],
       toItem: memberRow,
     },
     projects: {
@@ -39,6 +41,7 @@
         skills: '필요한 역량', deadline: '마감일', updated: '수정일',
       },
       required: ['name', 'state'],
+      multiline: ['description'],
       toItem: projectRow,
     },
   };
@@ -121,20 +124,37 @@
      4. CSV 읽기
         - 따옴표로 감싼 칸 안의 쉼표·줄바꿈·따옴표("")를 처리한다
         - 줄 번호는 엑셀 행 번호와 같게 센다 (제목 줄 = 1)
-        - 따옴표가 닫히지 않은 줄은 그 줄만 건너뛰고 다음 줄부터 다시 읽는다
+        - 따옴표가 잘못된 줄은 그 줄(시작한 줄)만 건너뛰고 다음 줄부터 다시 읽는다.
+          닫는 따옴표 뒤에는 쉼표·줄바꿈·파일 끝만 올 수 있고,
+          칸 안의 줄바꿈은 multilineTitles(설명 같은 긴 글 칸)에서만 받는다.
+          그래야 따옴표 하나가 빠졌을 때 아래 멀쩡한 줄까지 삼키지 않는다.
      =============================================================== */
-  function parseCsv(text) {
+  function parseCsv(text, multilineTitles = []) {
     const records = [];
     const broken = [];
     const n = text.length;
+    const multilineKeys = new Set(multilineTitles.map(squash));
+    let multilineCols = null; // 제목 줄을 읽은 뒤 정한다 (칸 번호 모음)
     let i = 0;
     let no = 0;
+
+    const nextLine = (from) => {
+      let j = from;
+      while (j < n && text[j] !== '\n' && text[j] !== '\r') j += 1;
+      return j + (text[j] === '\r' && text[j + 1] === '\n' ? 2 : 1);
+    };
+    const endsCell = (from) => {
+      let j = from;
+      while (text[j] === ' ' || text[j] === '\t') j += 1;
+      return j >= n || text[j] === ',' || text[j] === '\r' || text[j] === '\n';
+    };
 
     while (i < n) {
       const start = i;
       const cells = [];
       let cell = '';
       let quoted = false;
+      let bad = null;
       no += 1;
 
       while (i < n) {
@@ -144,6 +164,12 @@
             if (text[i + 1] === '"') {
               cell += '"';
               i += 2;
+            } else if (!endsCell(i + 1)) {
+              bad = '큰따옴표(")의 짝이 맞지 않습니다.';
+              break;
+            } else if (/[\r\n]/.test(cell) && multilineCols && !multilineCols.has(cells.length)) {
+              bad = '큰따옴표(")가 닫히지 않아 다음 줄까지 이어졌습니다.';
+              break;
             } else {
               quoted = false;
               i += 1;
@@ -171,15 +197,18 @@
         }
       }
 
-      if (quoted) {
-        broken.push({ no, message: '따옴표(")가 닫히지 않았습니다.' });
-        let j = start;
-        while (j < n && text[j] !== '\n' && text[j] !== '\r') j += 1;
-        i = j + (text[j] === '\r' && text[j + 1] === '\n' ? 2 : 1);
+      if (quoted && !bad) bad = '큰따옴표(")가 닫히지 않았습니다.';
+      if (bad) {
+        broken.push({ no, message: bad });
+        i = nextLine(start);
         continue;
       }
       cells.push(cell);
       records.push({ no, cells });
+      if (!multilineCols && cells.some((c) => c.trim() !== '')) {
+        multilineCols = new Set();
+        cells.forEach((c, k) => { if (multilineKeys.has(squash(c))) multilineCols.add(k); });
+      }
     }
     return { records, broken };
   }
@@ -251,13 +280,18 @@
       recruit = r === '예';
     }
 
+    const deadline = dateField(raw.deadline, '마감일', notes,
+      "'마감일 확인 필요'로 표시했습니다. 고치기 전에는 날짜가 지나도 자동으로 마감되지 않습니다.");
+
     return {
       name: clean(raw.name),
       description: cleanText(raw.description),
       state,
       recruit: recruit && state === '진행', // 완료된 프로젝트는 모집하지 않는다
       skills: splitList(raw.skills),
-      deadline: dateField(raw.deadline, '마감일', notes, '마감일이 없는 것(상시 모집)으로 표시했습니다.'),
+      deadline,
+      // 마감일을 적었는데 읽지 못함: 모집은 그대로 두되 '상시 모집'이 아니라 '마감일 확인 필요'로 보인다
+      deadlineUnclear: Boolean(raw.deadline) && !deadline,
       updated: dateField(raw.updated, '수정일', notes),
     };
   }
@@ -267,7 +301,7 @@
      =============================================================== */
   function buildTable(text, spec) {
     const issues = [];
-    const { records, broken } = parseCsv(text);
+    const { records, broken } = parseCsv(text, spec.multiline.map((key) => spec.columns[key]));
     broken.forEach((b) => issues.push({ no: b.no, message: `${b.message} 이 줄을 건너뛰었습니다.`, skipped: true }));
 
     const isBlank = (rec) => rec.cells.every((c) => c.trim() === '');
@@ -290,7 +324,24 @@
       }
     }
 
+    // 사이트가 쓰지 않는 칸: 화면에는 안 나오지만 CSV 파일은 누구나 내려받을 수 있다
+    const known = new Set(Object.values(spec.columns).map(squash));
+    const unusedCols = [];
+    headerRec.cells.forEach((title, k) => {
+      if (known.has(squash(title))) return;
+      if (title.trim()) {
+        issues.push({
+          no: headerRec.no,
+          message: `'${clean(title)}' 칸은 사이트가 쓰지 않는 칸입니다. 화면에는 안 나오지만 CSV 파일은 누구나 내려받을 수 있으니 이 칸을 지워 주세요. (연락처·학번 같은 개인 정보는 특히)`,
+          skipped: false,
+        });
+      } else {
+        unusedCols.push(k);
+      }
+    });
+
     const width = headerRec.cells.length;
+    let filledUntitled = 0;
     const items = [];
     for (const rec of records) {
       if (rec.no <= headerRec.no || isBlank(rec)) continue;
@@ -302,6 +353,7 @@
         });
         continue;
       }
+      if (unusedCols.some((k) => (rec.cells[k] || '').trim() !== '')) filledUntitled += 1;
       const raw = {};
       for (const key of Object.keys(spec.columns)) {
         raw[key] = key in index ? (rec.cells[index[key]] || '').trim() : '';
@@ -315,6 +367,13 @@
       notes.forEach((message) => issues.push({ no: rec.no, message, skipped: false }));
       item.row = rec.no;
       items.push(item);
+    }
+    if (filledUntitled) {
+      issues.push({
+        no: headerRec.no,
+        message: `제목이 없는 칸에 값이 적힌 줄이 ${filledUntitled}개 있습니다. 화면에는 안 나오지만 CSV 파일로는 공개되니 그 값을 지워 주세요.`,
+        skipped: false,
+      });
     }
     issues.sort((a, b) => a.no - b.no);
     return { items, issues, error: null };
@@ -378,6 +437,15 @@
     members.items = members.items.filter((m) => m.status === '활동');
     connect(members, projects);
 
+    if (!lab.error && !lab.items.length) {
+      lab.issues.push({
+        no: 2,
+        message: lab.issues.some((i) => i.skipped)
+          ? '읽을 수 있는 내용 줄이 없어 연구실 이름·소개·길드장·문의 방법을 표시하지 못했습니다. 위 안내대로 둘째 줄을 고쳐 주세요.'
+          : '내용 줄이 없습니다. 둘째 줄에 연구실 이름, 한 줄 소개, 길드장 이름, 가입 문의 방법을 적어 주세요.',
+        skipped: false,
+      });
+    }
     if (lab.items.length > 1) {
       lab.issues.push({ no: lab.items[1].row, message: 'lab.csv는 첫 번째 내용 줄만 씁니다. 이 줄부터는 무시했습니다.', skipped: true });
     }
@@ -431,6 +499,7 @@
 
   function deadlineText(p, state) {
     if (state === 'open') {
+      if (p.deadlineUnclear) return '마감일 확인 필요';
       if (!p.deadline) return '상시 모집';
       const left = daysFromToday(p.deadline);
       return `${formatDate(p.deadline)} 마감 · ${left === 0 ? '오늘 마감' : `D-${left}`}`;
@@ -450,6 +519,7 @@
     const state = recruitState(p);
     if (state === 'none') return null;
     if (state === 'closed') return h('div', { class: 'dday dday--closed' }, '마감', h('small', null, shortDate(p.deadline)));
+    if (p.deadlineUnclear) return h('div', { class: 'dday dday--check' }, '확인', h('small', null, '마감일'));
     if (!p.deadline) return h('div', { class: 'dday' }, '상시');
     const left = daysFromToday(p.deadline);
     return h('div', { class: 'dday' }, left === 0 ? '오늘' : `D-${left}`, h('small', null, shortDate(p.deadline)));

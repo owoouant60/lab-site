@@ -484,6 +484,13 @@ h3 {
   color: var(--color-closed-text);
 }
 
+/* 마감일을 읽지 못함: '확인' 표시 */
+.dday--check {
+  background: var(--color-tile);
+  color: var(--color-text);
+  box-shadow: inset 0 0 0 2px var(--color-closed-text);
+}
+
 /* 분야 막대그래프 */
 .bars {
   display: grid;
