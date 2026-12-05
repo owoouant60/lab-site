@@ -445,7 +445,6 @@
   function connect(members, projects) {
     const memberIds = new Set();
     members.items.forEach((m) => { m.id = makeId('member', m.name, memberIds); });
-    const memberHref = new Map(members.items.map((m) => [m.name, `members.html#${encodeURIComponent(m.id)}`]));
     const fieldKeys = new Set();
     members.items.forEach((m) => [...m.interests, ...m.skills].forEach((f) => fieldKeys.add(squash(f))));
 
@@ -455,6 +454,7 @@
       p.id = makeId('project', p.name, projectIds);
       p.href = `projects.html#${encodeURIComponent(p.id)}`;
       p.members = [];
+      p.memberLinks = [];
       p.membersUnknown = Boolean(members.error); // 구성원 파일을 못 읽음: 참여자 '없음'이 아니라 '알 수 없음'
       if (!byName.has(squash(p.name))) byName.set(squash(p.name), p);
     });
@@ -463,6 +463,8 @@
         const p = byName.get(squash(name));
         if (p) {
           p.members.push(m.name);
+          // 이름이 아니라 이 사람의 카드(id)로 잇는다. 동명이인이면 각자 자기 카드로 간다
+          p.memberLinks.push({ text: m.name, href: `members.html#${encodeURIComponent(m.id)}` });
         } else if (!projects.error) {
           members.issues.push({
             no: m.row,
@@ -474,7 +476,6 @@
       });
     }
     for (const p of projects.items) {
-      p.memberLinks = p.members.map((name) => ({ text: name, href: memberHref.get(name) || null }));
       // 그 분야 구성원이 한 명도 없으면 링크를 걸지 않는다 (눌러도 아무도 안 나오므로)
       p.skillLinks = p.skills.map((s) => ({
         text: s,
