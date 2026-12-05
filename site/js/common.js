@@ -94,12 +94,13 @@
   }
 
   // 안내 문구에 되풀이해 보여 줄 값. '관리자 확인' 상자는 누구나 볼 수 있으므로
-  // 전화번호·학번·메일 주소처럼 보이는 값은 가리고, 긴 값은 앞부분만 보인다
+  // 메일 주소, 7자리 이상 이어진 숫자(학번 등), 전화번호(0으로 시작)처럼 보이는 값은 가리고, 긴 값은 앞부분만 보인다.
+  // 날짜(2026-12-20, 2026.12.01~2026.12.20, 2026-12-20 18:00)는 숫자가 나뉘어 있어 가리지 않는다
+  const PHONE_LIKE = /(^|\D)0\d{1,2}[-. )]{0,2}\d{3,4}[-. ]?\d{4}(?!\d)/;
   function shown(value) {
     const v = clean(value);
     if (!v) return '빈칸';
-    const digits = (v.match(/\d/g) || []).length;
-    if (v.includes('@') || digits >= 9 || /01[016789][-. ]?\d{3,4}[-. ]?\d{4}/.test(v)) return '개인 정보일 수 있어 가림';
+    if (v.includes('@') || /\d{7,}/.test(v) || PHONE_LIKE.test(v)) return '개인 정보일 수 있어 가림';
     const chars = Array.from(v);
     return chars.length > 20 ? `${chars.slice(0, 20).join('')}…` : v;
   }
