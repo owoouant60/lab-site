@@ -45,6 +45,11 @@
   box-sizing: border-box;
 }
 
+/* hidden 속성이 붙은 요소는 항상 숨긴다 (.stack 같은 display 규칙이 덮어쓰지 않게) */
+[hidden] {
+  display: none !important;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
