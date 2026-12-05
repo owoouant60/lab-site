@@ -640,6 +640,7 @@ h3 {
 @media (min-width: 900px) {
   .callout .button {
     align-self: center;
+    flex-shrink: 0;                /* 옆 글이 길어도 버튼이 줄어 두 줄로 꺾이지 않게 */
   }
 }
 
