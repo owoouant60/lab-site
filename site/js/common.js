@@ -115,11 +115,22 @@
 
   /* ===============================================================
      3. 글자 인코딩
-        엑셀에서 "CSV UTF-8"이 아니라 그냥 "CSV"로 저장하면
-        한글 윈도우에서는 CP949(EUC-KR)로 저장된다. UTF-8로 읽다가
-        깨지면 EUC-KR로 다시 읽는다.
+        - 엑셀에서 "CSV UTF-8"이 아니라 그냥 "CSV"로 저장하면
+          한글 윈도우에서는 CP949(EUC-KR)로 저장된다.
+        - 메모장에서 "UTF-16 LE/BE"로 저장하면 파일 맨 앞 두 바이트에
+          표시(BOM)가 붙는다: FF FE = UTF-16 LE, FE FF = UTF-16 BE.
+        읽는 순서: 맨 앞 표시가 UTF-16이면 UTF-16으로 읽는다(표시는 지워짐).
+        아니면 UTF-8로 읽다가 깨지면 EUC-KR로 다시 읽는다.
+        UTF-8이 아닌 형식으로 읽으면 loadTable이 콘솔에 안내를 남긴다.
      =============================================================== */
   function decode(buffer) {
+    const bytes = new Uint8Array(buffer);
+    if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+      return { text: new TextDecoder('utf-16le').decode(bytes), encoding: 'UTF-16 LE' };
+    }
+    if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+      return { text: new TextDecoder('utf-16be').decode(bytes), encoding: 'UTF-16 BE' };
+    }
     try {
       return { text: new TextDecoder('utf-8', { fatal: true }).decode(buffer), encoding: 'UTF-8' };
     } catch (notUtf8) {
