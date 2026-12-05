@@ -1,0 +1,24 @@
+// Cloudflare Workers(정적 자산) 배포 설정. 저장소 맨 위에 두며, site/ 밖이라 사이트에는 올라가지 않는다.
+// 관리자가 평소에 고칠 일은 없다. Worker 이름을 바꿀 때만 "name"을 Cloudflare 화면의 Worker 이름과 똑같이 맞춘다.
+{
+  // Worker 이름. 사이트 주소 앞부분이 된다: <name>.<계정 하위 도메인>.workers.dev
+  // Cloudflare에서 저장소를 연결할 때 적는 Worker 이름과 같아야 한다 (다르면 배포가 실패한다)
+  "name": "me-lab-practice",
+
+  // Cloudflare 동작 기준 날짜. 이 날짜 기준의 동작을 계속 쓴다 (바꾸지 않아도 된다)
+  "compatibility_date": "2026-12-01",
+
+  // workers.dev 주소로 사이트를 연다
+  "workers_dev": true,
+
+  // 버전마다 생기는 별도 주소(미리보기 주소)를 끈다. 지운 정보가 지난 버전 주소로 계속 보이지 않게 하기 위함
+  "preview_urls": false,
+
+  // 정적 파일(HTML·CSS·JS·CSV) 설정
+  "assets": {
+    // 사이트로 올릴 폴더. site/ 안의 파일만 올라간다 (README.md, CLAUDE.md, 이 파일은 올라가지 않는다)
+    "directory": "./site",
+    // 없는 주소로 들어오면 site/404.html 을 보여 준다
+    "not_found_handling": "404-page"
+  }
+}
