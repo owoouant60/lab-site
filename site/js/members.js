@@ -28,7 +28,7 @@ Lab.start(({ members, info }) => {
   const leaderKey = info && info.leader ? Lab.squash(info.leader) : null;
 
   function memberCard(m, key) {
-    return h('article', { class: 'tile card' },
+    return h('article', { class: 'tile card', id: m.id },
       h('div', { class: 'card-head' },
         h('div', { class: 'avatar', 'aria-hidden': 'true' }, Lab.initials(m.name)),
         h('div', null,
@@ -65,10 +65,13 @@ Lab.start(({ members, info }) => {
     const q = new URLSearchParams();
     if (key) q.set('field', stats.find((f) => f.key === key).name);
     if (onlyAvailable) q.set('avail', '1');
-    history.replaceState(null, '', q.toString() ? `?${q}` : location.pathname);
+    history.replaceState(null, '', (q.toString() ? `?${q}` : location.pathname) + location.hash);
   }
 
   select.addEventListener('change', render);
   availOnly.addEventListener('change', render);
   render();
+
+  // 프로젝트의 참여자 이름을 눌러 들어오면 그 사람 타일로 이동해 테두리로 표시
+  Lab.showTarget();
 });

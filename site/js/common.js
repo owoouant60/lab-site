@@ -405,8 +405,24 @@
     return table;
   }
 
-  // 구성원의 '참여 프로젝트'와 projects.csv의 프로젝트를 이어 준다
+  // 이름으로 화면 속 위치 이름(id)을 만든다. 띄어쓰기는 '-', 같은 이름이 또 있으면 뒤에 -2, -3
+  function makeId(prefix, name, used) {
+    const base = `${prefix}-${clean(name).replace(/\s+/g, '-')}`;
+    let id = base;
+    for (let k = 2; used.has(id); k += 1) id = `${base}-${k}`;
+    used.add(id);
+    return id;
+  }
+
+  // 구성원의 '참여 프로젝트'와 projects.csv의 프로젝트를 이어 준다.
+  // 프로젝트 쪽에서도 사람에게 갈 수 있게: 참여자 → 구성원 카드, 필요한 역량 → 그 분야 구성원
   function connect(members, projects) {
+    const memberIds = new Set();
+    members.items.forEach((m) => { m.id = makeId('member', m.name, memberIds); });
+    const memberHref = new Map(members.items.map((m) => [m.name, `members.html#${encodeURIComponent(m.id)}`]));
+    const fieldKeys = new Set();
+    members.items.forEach((m) => [...m.interests, ...m.skills].forEach((f) => fieldKeys.add(squash(f))));
+
     const byName = new Map();
     projects.items.forEach((p, i) => {
       p.id = `project-${i + 1}`;
@@ -427,6 +443,14 @@
         }
         return { text: name, href: p ? `projects.html#${p.id}` : null };
       });
+    }
+    for (const p of projects.items) {
+      p.memberLinks = p.members.map((name) => ({ text: name, href: memberHref.get(name) || null }));
+      // 그 분야 구성원이 한 명도 없으면 링크를 걸지 않는다 (눌러도 아무도 안 나오므로)
+      p.skillLinks = p.skills.map((s) => ({
+        text: s,
+        href: !members.error && fieldKeys.has(squash(s)) ? `members.html?field=${encodeURIComponent(s)}` : null,
+      }));
     }
   }
 
@@ -540,8 +564,8 @@
       state !== 'none' ? h('p', { class: 'card-sub' }, deadlineText(p, state)) : null,
       p.description ? h('p', { class: 'card-text' }, p.description) : null,
       h('dl', { class: 'fields' },
-        field('필요한 역량', tagList(p.skills, '적혀 있지 않음')),
-        field('참여자', tagList(p.members, '아직 없음'))),
+        field('필요한 역량', tagList(p.skillLinks || p.skills, '적혀 있지 않음')),
+        field('참여자', tagList(p.memberLinks || p.members, '아직 없음'))),
       // 모집 중이면 참여 방법: 개인 연락처 대신 길드장을 거친다
       state === 'open'
         ? h('p', { class: 'card-cta' }, h('a', { href: 'join.html#contact' }, '참여하고 싶다면 길드장에게 연결 부탁하기 →'))
@@ -616,6 +640,21 @@
     return out;
   }
 
+  // 주소 끝의 #이름(예: #member-김예시)에 해당하는 타일로 이동해 테두리로 표시
+  function showTarget() {
+    if (!location.hash) return;
+    let id;
+    try {
+      id = decodeURIComponent(location.hash.slice(1));
+    } catch (badHash) {
+      return; // '#%'처럼 잘못된 주소는 무시
+    }
+    const target = document.getElementById(id);
+    if (!target) return;
+    target.classList.add('is-target');
+    requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+  }
+
   // 관리자용: 데이터 파일에서 고칠 곳 목록 (평소에는 접혀 있음)
   function showIssues({ lab, members, projects }) {
     const lines = [];
@@ -660,6 +699,7 @@
   window.Lab = {
     TODAY,
     start,
+    showTarget,
     h,
     field,
     badge,

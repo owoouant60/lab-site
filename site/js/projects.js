@@ -48,12 +48,6 @@ Lab.start(({ projects }) => {
   openOnly.addEventListener('change', render);
   render();
 
-  // 홈에서 프로젝트 이름을 눌러 들어오면 그 타일로 이동해 테두리로 표시
-  if (location.hash) {
-    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    if (target) {
-      target.classList.add('is-target');
-      requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
-    }
-  }
+  // 홈·구성원에서 프로젝트 이름을 눌러 들어오면 그 타일로 이동해 테두리로 표시
+  Lab.showTarget();
 });
