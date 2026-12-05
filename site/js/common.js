@@ -340,7 +340,7 @@
       }
       Object.assign(table, buildTable(text, spec));
     } catch (err) {
-      table.error = `${spec.file} 파일을 불러오지 못했습니다.`;
+      table.error = `${spec.file} 파일이 없거나 열 수 없습니다.`;
       console.error(`[데이터] ${spec.file}`, err);
     }
     return table;
@@ -546,7 +546,7 @@
   function showIssues({ lab, members, projects }) {
     const lines = [];
     for (const t of [lab, members, projects]) {
-      if (t.error) lines.push(`${t.file}: ${t.error}`);
+      if (t.error) lines.push(t.error.includes(t.file) ? t.error : `${t.file}: ${t.error}`);
       t.issues.forEach((i) => lines.push(`${t.file} ${i.no}번째 줄: ${i.message}`));
     }
     if (!lines.length) return;
