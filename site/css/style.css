@@ -49,6 +49,13 @@ html {
   text-size-adjust: 100%;
 }
 
+/* 휴대폰: 키보드로 옮겨 간 항목이 아래 탭 막대 뒤에 숨지 않게 */
+@media (max-width: 899px) {
+  html {
+    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+}
+
 body {
   margin: 0;
   font-family: var(--font-body);
@@ -71,6 +78,11 @@ a:hover {
 :focus-visible {
   outline: 3px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+/* 남색 타일 안에서는 초점 테두리를 흰색으로 (남색 위 남색은 안 보임) */
+.tile--accent :focus-visible {
+  outline-color: var(--color-on-accent);
 }
 
 h1,
