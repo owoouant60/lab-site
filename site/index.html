@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>학부 연구생</title>
+  <meta name="description" content="학부 연구생의 관심 분야와 모집 중인 프로젝트를 한곳에서 봅니다.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/common.js" defer></script>
+  <script src="js/home.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html" data-lab-name>학부 연구생</a>
+      <nav class="site-nav" aria-label="주 메뉴">
+        <a href="index.html" aria-current="page">홈</a>
+        <a href="members.html">구성원</a>
+        <a href="projects.html">프로젝트</a>
+        <a href="join.html">가입·신입 안내</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container">
+    <section class="home-hero">
+      <p class="eyebrow">대구대학교 기계공학과 학부 연구생</p>
+      <h1 data-lab-name>학부 연구생</h1>
+      <p class="lead" id="lab-intro"></p>
+      <noscript><p class="status-msg status-msg--error">이 사이트는 자바스크립트가 켜져 있어야 내용이 보입니다.</p></noscript>
+    </section>
+
+    <section class="section" aria-labelledby="open-title">
+      <div class="section-head">
+        <h2 id="open-title">지금 모집 중인 프로젝트</h2>
+        <a href="projects.html">전체 프로젝트 보기 →</a>
+      </div>
+      <div class="card-grid" id="open-projects" aria-live="polite">
+        <p class="status-msg">불러오는 중…</p>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="go-title">
+      <h2 id="go-title">둘러보기</h2>
+      <ul class="nav-cards">
+        <li>
+          <a class="nav-card" href="members.html">
+            <span class="nav-card-title">구성원</span>
+            <span class="nav-card-desc">누가 무엇에 관심 있고 무엇을 잘하는지 보고, 함께할 사람을 찾습니다.</span>
+            <span class="nav-card-count" id="count-members"></span>
+          </a>
+        </li>
+        <li>
+          <a class="nav-card" href="projects.html">
+            <span class="nav-card-title">프로젝트</span>
+            <span class="nav-card-desc">진행 중인 프로젝트와 필요한 역량, 참여자를 봅니다.</span>
+            <span class="nav-card-count" id="count-projects"></span>
+          </a>
+        </li>
+        <li>
+          <a class="nav-card" href="join.html">
+            <span class="nav-card-title">가입·신입 안내</span>
+            <span class="nav-card-desc">가입 방법, 문의할 곳, 신입이 처음 할 일을 정리했습니다.</span>
+            <span class="nav-card-count" id="count-join"></span>
+          </a>
+        </li>
+      </ul>
+    </section>
+
+    <div id="data-issues"></div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>학생 자율 운영 · 학교 공식 사이트가 아닙니다.</p>
+    </div>
+  </footer>
+</body>
+</html>
