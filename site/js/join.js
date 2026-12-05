@@ -36,4 +36,8 @@ Lab.start(({ lab, projects, info }) => {
   if (info && info.contact) way.replaceChildren(...Lab.linkify(info.contact));
   else if (unreadable) way.textContent = '연구실 정보 파일을 읽지 못했습니다. 잠시 뒤 다시 열어 주세요.';
   else way.textContent = '문의 방법이 아직 적혀 있지 않습니다.';
+
+  // 다른 페이지에서 join.html#contact 처럼 들어오면, 위쪽 내용을 다 채운 뒤에 그 상자로 다시 이동한다
+  // (먼저 이동한 뒤 소개·프로젝트 목록이 채워지면 상자가 아래로 밀리기 때문)
+  Lab.showTarget();
 });
