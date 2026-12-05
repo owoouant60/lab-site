@@ -472,6 +472,10 @@
       h('dl', { class: 'fields' },
         field('필요한 역량', tagList(p.skills, '적혀 있지 않음')),
         field('참여자', tagList(p.members, '아직 없음'))),
+      // 모집 중이면 참여 방법: 개인 연락처 대신 길드장을 거친다
+      state === 'open'
+        ? h('p', { class: 'card-cta' }, h('a', { href: 'join.html#contact' }, '참여하고 싶다면 길드장에게 연결 부탁하기 →'))
+        : null,
       p.updated ? h('p', { class: 'card-foot' }, `정보 수정일 ${formatDate(p.updated)}`) : null);
   }
 

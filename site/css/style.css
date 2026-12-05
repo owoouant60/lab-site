@@ -392,6 +392,11 @@ h3 {
   font-size: 0.8125rem;
 }
 
+/* 남색 숫자 타일: 숫자도 흰 글자 (위 .stat의 글자색을 덮어씀) */
+.stat.tile--accent {
+  color: var(--color-on-accent);
+}
+
 .stat.tile--accent:hover {
   background: var(--color-accent-hover);
   color: var(--color-on-accent);
@@ -729,6 +734,17 @@ a.tag:hover {
   margin: 0;
   font-size: 0.9375rem;
   white-space: pre-line;          /* 설명 칸 안의 줄바꿈을 살린다 */
+}
+
+.card-cta {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.card-cta a {
+  display: inline-block;
+  padding: 6px 0;
 }
 
 .card-foot {
